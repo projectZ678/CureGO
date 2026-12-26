@@ -12,7 +12,7 @@ import time
 import shutil
 from bot_api import BotAPIServer
 
-ctypes.windll.kernel32.SetConsoleTitleW(".Fern/")
+ctypes.windll.kernel32.SetConsoleTitleW(".Cure GO/")
 
 WHITE = '\033[97m'
 BOLD = '\033[1m'
@@ -66,15 +66,12 @@ FERN_START = (200, 100, 255)
 FERN_END = (80, 40, 200)
 
 ASCII_ART = r"""
-    ▄████████         ▄████████         ▄████████      ███▄▄▄▄   
-   ███    ███        ███    ███        ███    ███      ███▀▀▀██▄ 
-   ███    █▀         ███    █▀         ███    ███      ███   ███ 
-  ▄███▄▄▄           ▄███▄▄▄           ▄███▄▄▄▄██▀      ███   ███ 
- ▀▀███▀▀▀          ▀▀███▀▀▀          ▀▀███▀▀▀▀▀        ███   ███ 
-   ███               ███    █▄       ▀███████████      ███   ███ 
-   ███               ███    ███        ███    ███      ███   ███ 
-   ███               ██████████        ███    ███       ▀█   █▀  
-                                       ███    ███                 
+   ██████╗██╗   ██╗██████╗ ███████╗     ██████╗  ██████╗ 
+  ██╔════╝██║   ██║██╔══██╗██╔════╝    ██╔════╝ ██╔═══██╗
+  ██║     ██║   ██║██████╔╝█████╗      ██║  ███╗██║   ██║
+  ██║     ██║   ██║██╔══██╗██╔══╝      ██║   ██║██║   ██║
+  ╚██████╗╚██████╔╝██║  ██║███████╗    ╚██████╔╝╚██████╔╝
+   ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝     ╚═════╝  ╚═════╝ 
 """
 
 def print_art():
@@ -87,7 +84,7 @@ def print_art():
     print()
     gradient_print("~" * 70, PURPLE_START, PURPLE_END, center=True)
     print()
-    gradient_print("FERN", WHITE_START, PURPLE_END, center=True)
+    gradient_print("CURE GO", WHITE_START, PURPLE_END, center=True)
     print()
     gradient_print("~" * 70, PURPLE_START, PURPLE_END, center=True)
     print(RESET)
