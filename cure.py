@@ -11,7 +11,9 @@ import time
 import shutil
 from bot_api import BotAPIServer
 
-ctypes.windll.kernel32.SetConsoleTitleW(".Cure GO/")
+# Set console title (Windows only)
+if os.name == 'nt':
+    ctypes.windll.kernel32.SetConsoleTitleW(".Cure GO/")
 
 WHITE = '\033[97m'
 BOLD = '\033[1m'
