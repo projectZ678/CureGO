@@ -163,7 +163,6 @@ token = os.environ.get("DISCORD_TOKEN")
 if token:
     # Running on Render or with environment variable
     print(f"  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Loading token from environment...', CYAN_START, CYAN_END)}")
-    time.sleep(1)
 else:
     # Local development - try saved token or interactive input
     saved_token = load_saved_token()
@@ -174,20 +173,26 @@ else:
         token = saved_token
         time.sleep(1)
     else:
-        print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('[1]', CYAN_START, CYAN_END)} {gradient_text('Enter Token', WHITE_START, WHITE_END)}")
-        print(f"  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('[2]', CYAN_START, CYAN_END)} {gradient_text('Exit', WHITE_START, WHITE_END)}")
-        print()
-        choice = print_gradient_input(f"\n  • fern ", FERN_START, FERN_END).strip()
-        
-        if choice == "1" or choice == "":
-            token = print_gradient_input(f"\n  • fern enter token: ", FERN_START, FERN_END).strip()
-            if token:
-                save_token(token)
-                print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Token saved', GREEN_START, GREEN_END)}")
-                time.sleep(0.5)
+        # Only prompt for input if we have a terminal (not on Render)
+        if sys.stdin and sys.stdin.isatty():
+            print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('[1]', CYAN_START, CYAN_END)} {gradient_text('Enter Token', WHITE_START, WHITE_END)}")
+            print(f"  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('[2]', CYAN_START, CYAN_END)} {gradient_text('Exit', WHITE_START, WHITE_END)}")
+            print()
+            choice = print_gradient_input(f"\n  • cure ", FERN_START, FERN_END).strip()
+            
+            if choice == "1" or choice == "":
+                token = print_gradient_input(f"\n  • cure enter token: ", FERN_START, FERN_END).strip()
+                if token:
+                    save_token(token)
+                    print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Token saved', GREEN_START, GREEN_END)}")
+                    time.sleep(0.5)
+            else:
+                print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Exiting', WHITE_START, WHITE_END)}")
+                sys.exit(0)
         else:
-            print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Exiting', WHITE_START, WHITE_END)}")
-            sys.exit(0)
+            # No terminal and no token - this is an error
+            print("ERROR: No DISCORD_TOKEN environment variable set and no terminal for input")
+            sys.exit(1)
 
 if not token:
     print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Token required - exiting', WHITE_START, WHITE_END)}")
@@ -581,7 +586,7 @@ def run_cli():
                 try:
                     command = await asyncio.get_event_loop().run_in_executor(
                         None, 
-                        lambda: print_gradient_input(f"\n  • fern ", FERN_START, FERN_END)
+                        lambda: print_gradient_input(f"\n  • cure ", FERN_START, FERN_END)
                     )
                     if command.strip():
                         await cli.execute_command(command.strip().split())
