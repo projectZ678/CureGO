@@ -238,10 +238,10 @@ def run_auth_bot():
     
     @bot.event
     async def on_ready():
-        print(f"\n✓ Auth bot logged in as {bot.user}")
-        print(f"✓ Bot ID: {bot.user.id}")
-        print(f"✓ Authorized users: {authorized_users}")
-        print(f"✓ Command prefix: {AUTH_BOT_PREFIX}")
+        print(f"\nAuth bot logged in as {bot.user}")
+        print(f"Bot ID: {bot.user.id}")
+        print(f"Authorized users: {authorized_users}")
+        print(f"Command prefix: {AUTH_BOT_PREFIX}")
         
         # Start API server
         api_server = AuthAPIServer(key_manager, AUTH_API_PORT)
@@ -263,7 +263,14 @@ def run_auth_bot():
         """Generate a 24-hour access key"""
         # Check if user is authorized
         if authorized_users and ctx.author.id not in authorized_users:
-            await ctx.send("❌ You are not authorized to generate keys.")
+            embed = discord.Embed(
+                title="Access Denied",
+                description="You are not authorized to generate keys.",
+                color=0xff5555
+            )
+            embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.send(embed=embed)
             return
         
         # Generate key
@@ -271,76 +278,149 @@ def run_auth_bot():
         
         # Send key via DM
         try:
-            dm_message = f"""
-🔑 **Access Key Generated**
-
-**Key:** `{key}`
-**Valid for:** 24 hours
-**Expires:** {key_manager.keys[key]['expires_formatted']}
-
-⚠️ Keep this key private! Anyone with this key can access the panel.
-            """
-            await ctx.author.send(dm_message)
-            await ctx.send("✅ Key generated and sent to your DMs!")
+            dm_embed = discord.Embed(
+                title="Access Key Generated",
+                description=f"**Key:** `{key}`\n**Valid for:** 24 hours\n**Expires:** {key_manager.keys[key]['expires_formatted']}\n\nKeep this key private! Anyone with this key can access the panel.",
+                color=0x4bd18f
+            )
+            dm_embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            dm_embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.author.send(embed=dm_embed)
+            
+            success_embed = discord.Embed(
+                title="Success",
+                description="Key generated and sent to your DMs!",
+                color=0x4bd18f
+            )
+            success_embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            success_embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.send(embed=success_embed)
             
             print(f"Key generated for {ctx.author} ({ctx.author.id})")
         
         except discord.Forbidden:
-            await ctx.send(f"❌ Could not DM you. Enable DMs and try again.")
+            error_embed = discord.Embed(
+                title="DM Failed",
+                description="Could not DM you. Enable DMs and try again.",
+                color=0xff5555
+            )
+            error_embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            error_embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.send(embed=error_embed)
     
     @bot.command(name="listkeys")
     async def list_keys(ctx):
         """List all active keys (admin only)"""
         if authorized_users and ctx.author.id not in authorized_users:
-            await ctx.send("❌ You are not authorized to view keys.")
+            embed = discord.Embed(
+                title="Access Denied",
+                description="You are not authorized to view keys.",
+                color=0xff5555
+            )
+            embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.send(embed=embed)
             return
         
         keys = key_manager.list_keys()
         
         if not keys:
-            await ctx.send("No active keys.")
+            embed = discord.Embed(
+                title="Active Keys",
+                description="No active keys.",
+                color=0x64c8ff
+            )
+            embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.send(embed=embed)
             return
         
-        message = "**Active Keys:**\n```\n"
+        key_list = ""
         for key, data in keys.items():
             time_left = data["expires"] - time.time()
             hours = int(time_left // 3600)
-            message += f"{key[:8]}... | User: {data['username']} | Expires in: {hours}h\n"
-        message += "```"
+            key_list += f"`{key[:8]}...` | User: {data['username']} | Expires in: {hours}h\n"
         
-        await ctx.send(message)
+        embed = discord.Embed(
+            title="Active Keys",
+            description=key_list,
+            color=0x64c8ff
+        )
+        embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+        embed.set_footer(text="CURE GO | Auth Bot")
+        await ctx.send(embed=embed)
     
     @bot.command(name="revokekey")
     async def revoke_key(ctx, key: str):
         """Revoke a specific key"""
         if authorized_users and ctx.author.id not in authorized_users:
-            await ctx.send("❌ You are not authorized to revoke keys.")
+            embed = discord.Embed(
+                title="Access Denied",
+                description="You are not authorized to revoke keys.",
+                color=0xff5555
+            )
+            embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.send(embed=embed)
             return
         
         if key_manager.revoke_key(key):
-            await ctx.send(f"✅ Key `{key[:8]}...` revoked.")
+            embed = discord.Embed(
+                title="Key Revoked",
+                description=f"Key `{key[:8]}...` has been revoked.",
+                color=0x4bd18f
+            )
+            embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.send(embed=embed)
         else:
-            await ctx.send(f"❌ Key not found.")
+            embed = discord.Embed(
+                title="Key Not Found",
+                description="Key not found in active keys.",
+                color=0xff5555
+            )
+            embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.send(embed=embed)
     
     @bot.command(name="cleanup")
     async def cleanup(ctx):
         """Manually cleanup expired keys"""
         if authorized_users and ctx.author.id not in authorized_users:
-            await ctx.send("❌ You are not authorized.")
+            embed = discord.Embed(
+                title="Access Denied",
+                description="You are not authorized to cleanup keys.",
+                color=0xff5555
+            )
+            embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+            embed.set_footer(text="CURE GO | Auth Bot")
+            await ctx.send(embed=embed)
             return
         
         removed = key_manager.cleanup_expired()
-        await ctx.send(f"✅ Removed {removed} expired keys.")
+        embed = discord.Embed(
+            title="Cleanup Complete",
+            description=f"Removed {removed} expired keys.",
+            color=0x4bd18f
+        )
+        embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+        embed.set_footer(text="CURE GO | Auth Bot")
+        await ctx.send(embed=embed)
     
     @bot.command(name="authstats")
     async def auth_stats(ctx):
         """Show auth bot statistics"""
         keys = key_manager.list_keys()
         
-        embed = discord.Embed(title="📊 Auth Bot Statistics", color=0x9b59b6)
+        embed = discord.Embed(
+            title="Auth Bot Statistics",
+            color=0x64c8ff
+        )
         embed.add_field(name="Active Keys", value=str(len(keys)), inline=True)
         embed.add_field(name="API Port", value=str(AUTH_API_PORT), inline=True)
         embed.add_field(name="Authorized Users", value=str(len(authorized_users)), inline=True)
+        embed.set_author(name=ctx.author.name, icon_url=ctx.author.display_avatar.url)
+        embed.set_footer(text="CURE GO | Auth Bot")
         
         await ctx.send(embed=embed)
     
