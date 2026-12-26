@@ -156,28 +156,37 @@ def save_token(token):
 
 print_art()
 
-saved_token = load_saved_token()
+# Try to get token from environment variable first (for Render)
+token = os.environ.get("DISCORD_TOKEN")
 
-if saved_token:
-    print_token_info(saved_token)
-    print(f"  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Auto-loading saved token...', CYAN_START, CYAN_END)}")
-    token = saved_token
+if token:
+    # Running on Render or with environment variable
+    print(f"  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Loading token from environment...', CYAN_START, CYAN_END)}")
     time.sleep(1)
 else:
-    print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('[1]', CYAN_START, CYAN_END)} {gradient_text('Enter Token', WHITE_START, WHITE_END)}")
-    print(f"  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('[2]', CYAN_START, CYAN_END)} {gradient_text('Exit', WHITE_START, WHITE_END)}")
-    print()
-    choice = print_gradient_input(f"\n  • fern ", FERN_START, FERN_END).strip()
-    
-    if choice == "1" or choice == "":
-        token = print_gradient_input(f"\n  • fern enter token: ", FERN_START, FERN_END).strip()
-        if token:
-            save_token(token)
-            print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Token saved', GREEN_START, GREEN_END)}")
-            time.sleep(0.5)
+    # Local development - try saved token or interactive input
+    saved_token = load_saved_token()
+
+    if saved_token:
+        print_token_info(saved_token)
+        print(f"  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Auto-loading saved token...', CYAN_START, CYAN_END)}")
+        token = saved_token
+        time.sleep(1)
     else:
-        print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Exiting', WHITE_START, WHITE_END)}")
-        sys.exit(0)
+        print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('[1]', CYAN_START, CYAN_END)} {gradient_text('Enter Token', WHITE_START, WHITE_END)}")
+        print(f"  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('[2]', CYAN_START, CYAN_END)} {gradient_text('Exit', WHITE_START, WHITE_END)}")
+        print()
+        choice = print_gradient_input(f"\n  • fern ", FERN_START, FERN_END).strip()
+        
+        if choice == "1" or choice == "":
+            token = print_gradient_input(f"\n  • fern enter token: ", FERN_START, FERN_END).strip()
+            if token:
+                save_token(token)
+                print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Token saved', GREEN_START, GREEN_END)}")
+                time.sleep(0.5)
+        else:
+            print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Exiting', WHITE_START, WHITE_END)}")
+            sys.exit(0)
 
 if not token:
     print(f"\n  {gradient_text('•', PINK_START, PINK_END)} {gradient_text('Token required - exiting', WHITE_START, WHITE_END)}")
