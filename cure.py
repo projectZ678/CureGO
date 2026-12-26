@@ -36,8 +36,42 @@ AUTH_API_URL = os.environ.get("AUTH_API_URL", "https://curego-2.onrender.com")
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-# Store redeemed keys per user
+# Store redeemed keys per user - PERSISTENT
 redeemed_users = {}  # {user_id: {"key": "...", "username": "...", "expires": "...", "redeemed_at": datetime}}
+KEYS_FILE = "redeemed_keys.json"
+
+def load_keys():
+    """Load redeemed keys from file"""
+    global redeemed_users
+    if os.path.exists(KEYS_FILE):
+        try:
+            with open(KEYS_FILE, "r") as f:
+                data = json.load(f)
+                # Convert datetime strings back to datetime objects
+                for user_id, user_data in data.items():
+                    if "redeemed_at" in user_data:
+                        user_data["redeemed_at"] = datetime.fromisoformat(user_data["redeemed_at"])
+                redeemed_users = {int(k): v for k, v in data.items()}
+                print(f"Loaded {len(redeemed_users)} redeemed keys from file")
+        except Exception as e:
+            print(f"Error loading keys: {e}")
+            redeemed_users = {}
+
+def save_keys():
+    """Save redeemed keys to file"""
+    try:
+        data = {}
+        for user_id, user_data in redeemed_users.items():
+            # Convert datetime to string for JSON
+            save_data = user_data.copy()
+            if "redeemed_at" in save_data:
+                save_data["redeemed_at"] = save_data["redeemed_at"].isoformat()
+            data[str(user_id)] = save_data
+        
+        with open(KEYS_FILE, "w") as f:
+            json.dump(data, f, indent=2)
+    except Exception as e:
+        print(f"Error saving keys: {e}")
 
 class CureBot:
     def __init__(self):
@@ -108,16 +142,20 @@ cure_bot = CureBot()
 
 @bot.event
 async def on_ready():
-    print(f"\n✓ Bot Online: {bot.user}")
-    print(f"✓ Servers: {len(bot.guilds)}")
-    print(f"✓ Auth API: {AUTH_API_URL}")
-    print(f"\n→ Use /redeem <key> to get access")
+    # Load previously redeemed keys
+    load_keys()
+    
+    print(f"\nBot Online: {bot.user}")
+    print(f"Servers: {len(bot.guilds)}")
+    print(f"Auth API: {AUTH_API_URL}")
+    print(f"Authorized Users: {len(redeemed_users)}")
+    print(f"\nUse /redeem <key> to get access")
     
     try:
         synced = await bot.tree.sync()
-        print(f"✓ Synced {len(synced)} slash commands\n")
+        print(f"Synced {len(synced)} slash commands\n")
     except Exception as e:
-        print(f"✕ Failed to sync commands: {e}\n")
+        print(f"Failed to sync commands: {e}\n")
 
 # ==================== SLASH COMMANDS ====================
 
@@ -139,21 +177,34 @@ async def redeem(interaction: discord.Interaction, key: str):
             "redeemed_at": datetime.utcnow()
         }
         
+        # Save to file for persistence
+        save_keys()
+        
         embed = discord.Embed(
-            title="✓ Key Redeemed",
-            description=f"Welcome, **{result.get('user')}**!",
-            color=discord.Color.green()
+            title="Key Redeemed Successfully",
+            description=f"Welcome, **{result.get('user')}**",
+            color=0x4bd18f
         )
-        embed.add_field(name="Time Left", value=result.get("time_left", "Unknown"), inline=False)
-        embed.add_field(name="Access", value="All commands unlocked", inline=False)
+        embed.set_author(
+            name=interaction.user.name,
+            icon_url=interaction.user.display_avatar.url
+        )
+        embed.add_field(name="Time Remaining", value=result.get("time_left", "Unknown"), inline=False)
+        embed.add_field(name="Access Level", value="All commands unlocked", inline=False)
+        embed.set_footer(text="CURE GO | Access granted")
         await interaction.followup.send(embed=embed, ephemeral=True)
     else:
         embed = discord.Embed(
-            title="✕ Invalid Key",
-            description=result.get("error", "Key validation failed"),
-            color=discord.Color.red()
+            title="Key Validation Failed",
+            description=result.get("error", "Invalid or expired key"),
+            color=0xff5555
         )
-        embed.add_field(name="How to get a key?", value="Use `!genkey` command with the auth bot", inline=False)
+        embed.set_author(
+            name=interaction.user.name,
+            icon_url=interaction.user.display_avatar.url
+        )
+        embed.add_field(name="How to get a key", value="Use `!genkey` command with the auth bot", inline=False)
+        embed.set_footer(text="CURE GO | Access denied")
         await interaction.followup.send(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="status", description="Check your access status and bot info")
@@ -162,20 +213,24 @@ async def status(interaction: discord.Interaction):
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     
     embed = discord.Embed(
-        title="📊 Cure GO Status",
-        color=discord.Color.blue() if has_access else discord.Color.orange()
+        title="CURE GO Status",
+        color=0x64c8ff if has_access else 0xffc107
+    )
+    embed.set_author(
+        name=interaction.user.name,
+        icon_url=interaction.user.display_avatar.url
     )
     
     # User access
     if has_access:
         user_data = redeemed_users[interaction.user.id]
         embed.add_field(
-            name="✓ Access Status",
+            name="Access Status",
             value=f"**Authorized**\nUser: {user_data['username']}\nTime: {user_data.get('time_left', 'Unknown')}",
             inline=False
         )
     else:
-        embed.add_field(name="Access Status", value="❌ No key redeemed", inline=False)
+        embed.add_field(name="Access Status", value="No key redeemed", inline=False)
     
     # Bot info
     embed.add_field(name="Bot", value=f"{bot.user.name}", inline=True)
@@ -191,7 +246,8 @@ async def status(interaction: discord.Interaction):
     else:
         embed.add_field(name="Target", value="None set", inline=False)
     
-    embed.add_field(name="Spam Active", value="✓ Yes" if cure_bot.spam_active else "✕ No", inline=True)
+    embed.add_field(name="Spam Active", value="Yes" if cure_bot.spam_active else "No", inline=True)
+    embed.set_footer(text="CURE GO | System Status")
     
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -200,21 +256,27 @@ async def servers(interaction: discord.Interaction):
     """List bot's servers"""
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     if not has_access:
-        await interaction.response.send_message(f"❌ {msg}", ephemeral=True)
+        embed = discord.Embed(description=msg, color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     if not bot.guilds:
-        await interaction.response.send_message("No servers found", ephemeral=True)
+        embed = discord.Embed(description="No servers found", color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
-    embed = discord.Embed(title=f"🖥️ Servers ({len(bot.guilds)})", color=discord.Color.blue())
+    embed = discord.Embed(title=f"Servers ({len(bot.guilds)})", color=0x64c8ff)
+    embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
     
     server_list = ""
-    for i, guild in enumerate(bot.guilds[:25], 1):  # Limit to 25
+    for i, guild in enumerate(bot.guilds[:25], 1):
         server_list += f"`{i}.` **{guild.name}** (ID: `{guild.id}`)\n"
         server_list += f"   Members: {guild.member_count} | Channels: {len(guild.channels)}\n\n"
     
     embed.description = server_list
+    embed.set_footer(text="CURE GO | Server List")
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="target", description="Set target server by name")
@@ -223,23 +285,29 @@ async def target(interaction: discord.Interaction, name: str):
     """Set target server"""
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     if not has_access:
-        await interaction.response.send_message(f"❌ {msg}", ephemeral=True)
+        embed = discord.Embed(description=msg, color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     for guild in bot.guilds:
         if name.lower() in guild.name.lower():
             cure_bot.target_guild = guild
             embed = discord.Embed(
-                title="✓ Target Set",
+                title="Target Set",
                 description=f"**{guild.name}**\nID: `{guild.id}`",
-                color=discord.Color.green()
+                color=0x4bd18f
             )
+            embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
             embed.add_field(name="Members", value=guild.member_count, inline=True)
             embed.add_field(name="Channels", value=len(guild.channels), inline=True)
+            embed.set_footer(text="CURE GO | Target Selected")
             await interaction.response.send_message(embed=embed, ephemeral=True)
             return
     
-    await interaction.response.send_message(f"❌ Server '{name}' not found", ephemeral=True)
+    embed = discord.Embed(description=f"Server '{name}' not found", color=0xff5555)
+    embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="targetid", description="Set target server by ID")
 @app_commands.describe(server_id="Server ID")
@@ -247,7 +315,9 @@ async def targetid(interaction: discord.Interaction, server_id: str):
     """Set target server by ID"""
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     if not has_access:
-        await interaction.response.send_message(f"❌ {msg}", ephemeral=True)
+        embed = discord.Embed(description=msg, color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     try:
@@ -257,17 +327,23 @@ async def targetid(interaction: discord.Interaction, server_id: str):
         if guild:
             cure_bot.target_guild = guild
             embed = discord.Embed(
-                title="✓ Target Set",
+                title="Target Set",
                 description=f"**{guild.name}**\nID: `{guild.id}`",
-                color=discord.Color.green()
+                color=0x4bd18f
             )
+            embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
             embed.add_field(name="Members", value=guild.member_count, inline=True)
             embed.add_field(name="Channels", value=len(guild.channels), inline=True)
+            embed.set_footer(text="CURE GO | Target Selected")
             await interaction.response.send_message(embed=embed, ephemeral=True)
         else:
-            await interaction.response.send_message(f"❌ Server with ID {server_id} not found", ephemeral=True)
+            embed = discord.Embed(description=f"Server with ID {server_id} not found", color=0xff5555)
+            embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+            await interaction.response.send_message(embed=embed, ephemeral=True)
     except ValueError:
-        await interaction.response.send_message("❌ Invalid server ID", ephemeral=True)
+        embed = discord.Embed(description="Invalid server ID", color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="nuke", description="Full nuke operation - delete all channels and create new ones")
 @app_commands.describe(
@@ -279,11 +355,15 @@ async def nuke(interaction: discord.Interaction, count: int = 50, name: str = "n
     """Nuke the target server"""
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     if not has_access:
-        await interaction.response.send_message(f"❌ {msg}", ephemeral=True)
+        embed = discord.Embed(description=msg, color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     if not cure_bot.target_guild:
-        await interaction.response.send_message("❌ No target set. Use `/target` or `/targetid` first", ephemeral=True)
+        embed = discord.Embed(description="No target set. Use /target or /targetid first", color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     await interaction.response.defer(ephemeral=True)
@@ -330,13 +410,15 @@ async def nuke(interaction: discord.Interaction, count: int = 50, name: str = "n
     })
     
     embed = discord.Embed(
-        title="💥 NUKE COMPLETE",
+        title="NUKE COMPLETE",
         description=f"**{cure_bot.target_guild.name}**",
-        color=discord.Color.red()
+        color=0xff5555
     )
+    embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
     embed.add_field(name="Channels Deleted", value=deleted, inline=True)
     embed.add_field(name="Channels Created", value=created, inline=True)
-    embed.add_field(name="Spam Active", value="✓ Yes", inline=True)
+    embed.add_field(name="Spam Active", value="Yes", inline=True)
+    embed.set_footer(text="CURE GO | Operation Complete")
     
     await interaction.followup.send(embed=embed, ephemeral=True)
 
@@ -350,11 +432,15 @@ async def spam(interaction: discord.Interaction, count: int = 30, channel_name: 
     """Create and spam channels"""
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     if not has_access:
-        await interaction.response.send_message(f"❌ {msg}", ephemeral=True)
+        embed = discord.Embed(description=msg, color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     if not cure_bot.target_guild:
-        await interaction.response.send_message("❌ No target set", ephemeral=True)
+        embed = discord.Embed(description="No target set", color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     await interaction.response.defer(ephemeral=True)
@@ -373,10 +459,12 @@ async def spam(interaction: discord.Interaction, count: int = 30, channel_name: 
             pass
     
     embed = discord.Embed(
-        title="✓ Spam Started",
+        title="Spam Started",
         description=f"Created {created} channels",
-        color=discord.Color.green()
+        color=0x4bd18f
     )
+    embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+    embed.set_footer(text="CURE GO | Spam Active")
     await interaction.followup.send(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="spamall", description="Spam all existing channels")
@@ -385,11 +473,15 @@ async def spamall(interaction: discord.Interaction, message: str = "SPAM"):
     """Spam all existing channels"""
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     if not has_access:
-        await interaction.response.send_message(f"❌ {msg}", ephemeral=True)
+        embed = discord.Embed(description=msg, color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     if not cure_bot.target_guild:
-        await interaction.response.send_message("❌ No target set", ephemeral=True)
+        embed = discord.Embed(description="No target set", color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     await interaction.response.defer(ephemeral=True)
@@ -409,10 +501,12 @@ async def spamall(interaction: discord.Interaction, message: str = "SPAM"):
             pass
     
     embed = discord.Embed(
-        title="✓ Spam Started",
+        title="Spam Started",
         description=f"Spamming {len(channels)} channels",
-        color=discord.Color.green()
+        color=0x4bd18f
     )
+    embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+    embed.set_footer(text="CURE GO | Spam Active")
     await interaction.followup.send(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="delch", description="Delete all channels in target server")
@@ -420,11 +514,15 @@ async def delch(interaction: discord.Interaction):
     """Delete all channels"""
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     if not has_access:
-        await interaction.response.send_message(f"❌ {msg}", ephemeral=True)
+        embed = discord.Embed(description=msg, color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     if not cure_bot.target_guild:
-        await interaction.response.send_message("❌ No target set", ephemeral=True)
+        embed = discord.Embed(description="No target set", color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     await interaction.response.defer(ephemeral=True)
@@ -440,10 +538,12 @@ async def delch(interaction: discord.Interaction):
             pass
     
     embed = discord.Embed(
-        title="✓ Channels Deleted",
+        title="Channels Deleted",
         description=f"Deleted {deleted} channels",
-        color=discord.Color.orange()
+        color=0xffc107
     )
+    embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+    embed.set_footer(text="CURE GO | Operation Complete")
     await interaction.followup.send(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="stop", description="Stop all spam activity")
@@ -451,7 +551,9 @@ async def stop(interaction: discord.Interaction):
     """Stop spam"""
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     if not has_access:
-        await interaction.response.send_message(f"❌ {msg}", ephemeral=True)
+        embed = discord.Embed(description=msg, color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     cure_bot.spam_active = False
@@ -461,10 +563,12 @@ async def stop(interaction: discord.Interaction):
     cure_bot.webhook_tasks.clear()
     
     embed = discord.Embed(
-        title="✓ Spam Stopped",
+        title="Spam Stopped",
         description="All spam tasks cancelled",
-        color=discord.Color.blue()
+        color=0x64c8ff
     )
+    embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+    embed.set_footer(text="CURE GO | Spam Stopped")
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="logs", description="View recent activity logs")
@@ -472,23 +576,29 @@ async def logs(interaction: discord.Interaction):
     """Show logs"""
     has_access, msg = cure_bot.check_user_access(interaction.user.id)
     if not has_access:
-        await interaction.response.send_message(f"❌ {msg}", ephemeral=True)
+        embed = discord.Embed(description=msg, color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
     if not cure_bot.logs:
-        await interaction.response.send_message("No logs available", ephemeral=True)
+        embed = discord.Embed(description="No logs available", color=0xff5555)
+        embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
     
-    embed = discord.Embed(title="📋 Recent Logs", color=discord.Color.blue())
+    embed = discord.Embed(title="Recent Logs", color=0x64c8ff)
+    embed.set_author(name=interaction.user.name, icon_url=interaction.user.display_avatar.url)
     
     log_text = ""
-    for log in cure_bot.logs[-10:]:  # Last 10 logs
+    for log in cure_bot.logs[-10:]:
         log_text += f"**{log['time'][:19]}**\n"
         log_text += f"Server: {log['guild']}\n"
         log_text += f"Action: {log['action']}\n"
         log_text += f"User: {log['user']}\n\n"
     
     embed.description = log_text
+    embed.set_footer(text="CURE GO | Activity Log")
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 # Run bot
