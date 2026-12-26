@@ -1,0 +1,7 @@
+{
+  "token": "YOUR_AUTH_BOT_DISCORD_TOKEN_HERE",
+  "authorized_users": [
+    123456789,
+    987654321
+  ]
+}

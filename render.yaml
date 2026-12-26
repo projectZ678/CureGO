@@ -1,0 +1,30 @@
+services:
+  # Main Bot Service
+  - type: web
+    name: fern-bot
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python cure.py
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: PORT
+        value: 10000
+    healthCheckPath: /health
+
+  # Auth Bot Service
+  - type: web
+    name: fern-auth-bot
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python auth_bot.py
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: AUTHORIZED_USERS
+        sync: false
+      - key: PORT
+        value: 10001
+    healthCheckPath: /health
